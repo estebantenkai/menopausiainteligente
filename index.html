@@ -217,6 +217,13 @@ select.lc{cursor:pointer;appearance:none;-webkit-appearance:none;padding-right:2
 .btn-g{background:transparent;color:var(--ink2);border:1px solid var(--line2)}.btn-g:hover{background:var(--soft)}
 .btn-s{padding:6px 13px;font-size:11.5px}
 
+.lockbar{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-left:4px solid var(--lav);border-radius:var(--rs);padding:14px 18px;margin:-10px 0 22px;font-size:13px;line-height:1.6;color:var(--ink2)}
+.lockbar span{font-size:18px;line-height:1.3}.lockbar b{color:var(--ink)}
+.locked .ladd,.locked .ldel,.locked .bx-in,.locked .sticky button{display:none!important}
+.locked .fld,.locked .lc{background:var(--soft);cursor:default}
+.locked .lc:hover{border-color:transparent;background:transparent}
+.nb.lk .nb-n{color:var(--mut)}.nb.lk .nb-bar{display:none!important}
+.rs.lk{background:var(--soft);border-style:dashed}.rs.lk .rs-t{color:var(--ink2)}
 /* Inicio */
 .home-hero{background:var(--p);color:#fff;border-radius:28px;padding:40px 40px 34px;margin-bottom:22px;position:relative;overflow:hidden}
 .home-hero small{font-size:10.5px;font-weight:800;letter-spacing:2px;text-transform:uppercase;opacity:.7}
@@ -1108,12 +1115,27 @@ const pct = r => Math.round(r * 100);
 // ─────────────────────────────────────────────────────────────
 // PANTALLAS
 // ─────────────────────────────────────────────────────────────
+// ── Etapas abiertas o en solo lectura (lo decide Esteban) ──
+const DEFAULT_OPEN = { partida: 1, e1: 1, campo: 1 };
+const LOCKABLE = ['partida', 'e1', 'campo', 'e2', 'e3', 'e4'];
+const UNLOCK_WHEN = { e2: 'después del primer encuentro y el trabajo de campo', e3: 'después del segundo encuentro', e4: 'después del tercer encuentro' };
+function openSet() { const v = g('S:open'); return v && typeof v === 'object' ? v : DEFAULT_OPEN; }
+const isOpen = id => !LOCKABLE.includes(id) || !!openSet()[id];
+const isLocked = id => ME !== 'e' && !isOpen(id);
+function toggleOpen(id) {
+  const v = Object.assign({}, openSet()); v[id] = v[id] ? 0 : 1;
+  const M = MODS.find(x => x.id === id);
+  setVal('S:open', v, (v[id] ? 'abrió ' : 'cerró ') + M.title);
+  renderCur(true); toast(v[id] ? 'Etapa abierta para la dupla' : 'Etapa en solo lectura para la dupla');
+}
+
 function renderSb() {
   let html = `<div class="sb-next" id="sbNext"></div>`, grp = '';
   MODS.forEach(m => {
     if (m.group !== grp) { grp = m.group; html += `<div class="sb-g">${esc(grp)}</div>`; }
     const p = m.blocks ? pct(modPct(m.id)) : null;
-    html += `<button class="nb ${CUR === m.id ? 'on' : ''}" onclick="go('${m.id}')"><span class="nb-i">${m.num || m.ico}</span><span class="nb-t"><span class="nb-n">${esc(m.nav)}</span><span class="nb-s" style="display:block">${esc(m.sub)}${p != null ? ' · ' + p + '%' : ''}</span>${p != null ? `<span class="nb-bar" style="display:block"><i style="width:${p}%"></i></span>` : ''}</span></button>`;
+    const lk = LOCKABLE.includes(m.id) && !isOpen(m.id);
+    html += `<button class="nb ${CUR === m.id ? 'on' : ''} ${lk ? 'lk' : ''}" onclick="go('${m.id}')"><span class="nb-i">${m.num || m.ico}</span><span class="nb-t"><span class="nb-n">${esc(m.nav)}</span><span class="nb-s" style="display:block">${lk ? '🔒 Se abre más adelante' : esc(m.sub) + (p != null ? ' · ' + p + '%' : '')}</span>${p != null ? `<span class="nb-bar" style="display:block"><i style="width:${p}%"></i></span>` : ''}</span></button>`;
   });
   html += `<div class="sb-g">Herramientas</div>
     <button class="nb" onclick="exportJSON()"><span class="nb-i">↓</span><span class="nb-t"><span class="nb-n">Descargar una copia</span><span class="nb-s" style="display:block">Respaldo en tu equipo</span></span></button>`;
@@ -1123,9 +1145,10 @@ function renderSb() {
 function nextStep() {
   const t = TASKS.find(t => !taskDone(t));
   if (t) return { txt: t.t, m: t.m };
-  const order = ['partida', 'e1', 'campo', 'e2', 'e3', 'e4'];
+  const order = ['partida', 'e1', 'campo', 'e2', 'e3', 'e4'].filter(isOpen);
   const m = order.find(id => modPct(id) < 1);
   if (m) { const M = MODS.find(x => x.id === m); return { txt: 'Seguir con ' + M.title.toLowerCase() + ' (' + pct(modPct(m)) + '%).', m }; }
+  if (LOCKABLE.some(id => !isOpen(id))) return { txt: 'Todo lo abierto está completo. Lo que sigue lo vemos en el próximo encuentro.', m: 'inicio' };
   return { txt: 'El kit está completo. A salir al mundo.', m: 'kit' };
 }
 function renderNext() {
@@ -1147,11 +1170,12 @@ function heroHTML(m) {
   const p = pct(modPct(m.id));
   return `<div class="pr-head"><img src="${LOGO_HDR}" alt=""><div><b>Menopausia Inteligente</b><br><small>Tenkai Consulting · Foco 2027 en dupla</small></div></div>
   <div class="hero"><span class="hero-tag">${esc(m.tag)}</span><h1>${esc(m.title)}</h1><div class="hero-q">${esc(m.q)}</div><div class="hero-d">${esc(m.d)}</div>
-  <div class="hero-foot"><div class="hero-sale"><b>Salen con</b>${esc(m.sale)}</div><div class="hero-prog"><div><i style="width:${p}%" data-calc="heroP"></i></div><span data-calc="heroT">${p}%</span></div><button class="hbtn" onclick="doPrint()">Imprimir</button></div></div>`;
+  <div class="hero-foot"><div class="hero-sale"><b>Salen con</b>${esc(m.sale)}</div><div class="hero-prog"><div><i style="width:${p}%" data-calc="heroP"></i></div><span data-calc="heroT">${p}%</span></div>${ME === 'e' && LOCKABLE.includes(m.id) ? `<button class="hbtn" onclick="toggleOpen('${m.id}')">${isOpen(m.id) ? '🔓 Abierta para la dupla · cerrar' : '🔒 Solo lectura para la dupla · abrir'}</button>` : ''}<button class="hbtn" onclick="doPrint()">Imprimir</button></div></div>
+  ${isLocked(m.id) ? `<div class="lockbar"><span>🔒</span><div><b>Esta etapa se abre ${esc(UNLOCK_WHEN[m.id] || 'más adelante')}.</b> Pueden recorrerla para ver hacia dónde vamos. Si se les ocurre algo para esta parte, déjenlo abajo en "Para conversar en el encuentro".</div></div>` : ''}`;
 }
 function renderMod(m) {
   LBL = m.title + ' · ';
-  return heroHTML(m) + m.blocks.map(renderBlock).join('') + comments(m.id) + '<div class="pr-foot">© 2026 TENKAI CONSULTING</div>';
+  return heroHTML(m) + `<div class="${isLocked(m.id) ? 'locked' : ''}" id="modBody">` + m.blocks.map(renderBlock).join('') + '</div>' + comments(m.id) + '<div class="pr-foot">© 2026 TENKAI CONSULTING</div>';
 }
 
 // Comentarios: "Para conversar en el encuentro"
@@ -1199,7 +1223,7 @@ function renderInicio() {
   <div class="sec"><h2>Para avanzar en enero</h2><span>A su ritmo, antes del primer encuentro</span></div>
   <div class="card">${TASKS.map(t => { const d = taskDone(t), r = DB['T:' + t.id]; return `<div class="task ${d ? 'done' : ''}"><button class="ck ${d ? 'on' : ''}" onclick="toggleTask('${t.id}')" aria-label="Marcar como hecha"></button><div class="task-t">${esc(t.t)}${d && r && PEOPLE[r.by] ? `<div class="meta">Marcada por ${esc(PEOPLE[r.by].n)} · ${ago(r.t)}</div>` : ''}</div><span class="chip" style="justify-self:start">${esc(t.o)}</span><button class="btn btn-g btn-s" onclick="go('${t.m}')">Ir →</button></div>`; }).join('')}</div>
   <div class="sec"><h2>El recorrido</h2><span>Cuatro encuentros, una pregunta por encuentro</span></div>
-  <div class="road">${order.map(id => { const m = MODS.find(x => x.id === id), p = pct(modPct(id)); return `<div class="rs" onclick="go('${id}')"><span class="rs-n">${esc(m.tag)}</span><span class="rs-t">${esc(m.title)}</span><span class="rs-p">${p}%</span><span class="rs-bar"><i style="width:${p}%"></i></span></div>`; }).join('')}</div>
+  <div class="road">${order.map(id => { const m = MODS.find(x => x.id === id), p = pct(modPct(id)); return `<div class="rs ${isOpen(id) ? '' : 'lk'}" onclick="go('${id}')"><span class="rs-n">${isOpen(id) ? '' : '🔒 '}${esc(m.tag)}</span><span class="rs-t">${esc(m.title)}</span><span class="rs-p">${p}%</span><span class="rs-bar"><i style="width:${p}%"></i></span></div>`; }).join('')}</div>
   <div class="sec"><h2>Lo último en el tablero</h2></div>
   <div class="card" id="actBox">${activityHTML()}</div>`;
 }
@@ -1299,6 +1323,11 @@ function renderCur(keepScroll) {
   else if (m.id === 'ia') html = renderIA();
   else html = renderMod(m);
   document.getElementById('wrap').innerHTML = `<section class="mod on">${html}</section>`;
+  document.querySelectorAll('#modBody.locked input, #modBody.locked textarea, #modBody.locked select').forEach(el => {
+    el.dataset.ro = '1';
+    if (el.tagName === 'SELECT' || el.type === 'range') el.disabled = true; else el.readOnly = true;
+    el.tabIndex = -1;
+  });
   autosizeAll();
   renderSb(); renderPresence();
   if (keepScroll) window.scrollTo(0, y);
@@ -1326,7 +1355,7 @@ function refreshDerived() {
   // barras del menú
   document.querySelectorAll('.nb').forEach(btn => {
     const id = (btn.getAttribute('onclick') || '').match(/go\('(\w+)'\)/); if (!id) return;
-    const M = MODS.find(x => x.id === id[1]); if (!M || !M.blocks) return;
+    const M = MODS.find(x => x.id === id[1]); if (!M || !M.blocks || btn.classList.contains('lk')) return;
     const p = pct(modPct(M.id)); const bar = btn.querySelector('.nb-bar i'), s = btn.querySelector('.nb-s');
     if (bar) bar.style.width = p + '%'; if (s) s.textContent = M.sub + ' · ' + p + '%';
   });
